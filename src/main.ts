@@ -16,9 +16,13 @@ game.load((s) => { status.textContent = s; }).then(() => {
   status.textContent = 'Failed to load: ' + (err?.message || err);
 });
 
+const unlock = () => game.unlockAudio();
+startBtn.addEventListener('pointerdown', unlock);
 startBtn.addEventListener('click', async () => {
+  unlock();
   startBtn.disabled = true;
   try { await game.startAudio(); } catch (err) { console.warn(err); }
+  unlock();
   boot.style.display = 'none';
   game.begin();
 });

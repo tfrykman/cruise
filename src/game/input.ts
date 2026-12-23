@@ -16,7 +16,7 @@ export interface InputFrame {
   looking: boolean;
 }
 
-type HoldRole = 'gas' | 'brake' | 'horn' | 'cb';
+type HoldRole = 'brake' | 'horn' | 'cb';
 
 export class InputController {
   transmission: TransmissionMode = 'automatic';
@@ -42,6 +42,12 @@ export class InputController {
   private holds = new Map<number, HoldRole>();
   private steerPointer: number | null = null;
   private steerOriginX = 0;
+  private steerTarget = 0;
+  private gasPointer: number | null = null;
+  private gasPedal: HTMLElement | null = null;
+  private gasFill: HTMLElement | null = null;
+  private steerRing: HTMLElement | null = null;
+  private steerDot: HTMLElement | null = null;
   gearRequest: number | null = null;
   clutchHeld = false;
   tiltGamma = 0;
@@ -61,6 +67,10 @@ export class InputController {
     canvas.addEventListener('pointermove', (e) => this.onPointer(e, true));
     canvas.addEventListener('pointerup', (e) => this.onPointer(e, false));
     canvas.addEventListener('pointercancel', (e) => this.onPointer(e, false));
+    window.addEventListener('pointerdown', (e) => this.onSteerPointer(e, 'down'));
+    window.addEventListener('pointermove', (e) => this.onSteerPointer(e, 'move'));
+    window.addEventListener('pointerup', (e) => this.onSteerPointer(e, 'up'));
+    window.addEventListener('pointercancel', (e) => this.onSteerPointer(e, 'up'));
     window.addEventListener('deviceorientation', (e) => {
       if (typeof e.gamma === 'number') this.tiltGamma = e.gamma;
       if (typeof e.beta === 'number') this.tiltBeta = e.beta;
@@ -75,12 +85,13 @@ export class InputController {
   }
 
   bindHud(root: HTMLElement): void {
-    this.bindHold(root.querySelector('#btn-gas'), 'gas');
+    this.bindGas(root.querySelector('#btn-gas'));
     this.bindHold(root.querySelector('#btn-brake'), 'brake');
     this.bindHold(root.querySelector('#btn-horn'), 'horn');
     this.bindHold(root.querySelector('#btn-cb'), 'cb');
-    this.steerPad = root.querySelector('#wheelpad');
-    if (this.steerPad) this.bindSteer(this.steerPad);
+    this.gasFill = root.querySelector('#gas-fill');
+    this.steerRing = root.querySelector('#steer-float');
+    this.steerDot = root.querySelector('#steer-dot');
     this.guard(root);
     this.releaseAll();
   }
@@ -106,6 +117,9 @@ export class InputController {
     this.touchThrottle = 0;
     this.touchBrake = 0;
     this.touchSteer = 0;
+    this.steerTarget = 0;
+    this.gasPointer = null;
+    this.hideSteerRing();
     this.touchHorn = false;
     this.touchCb = false;
     this.handTouch = false;
@@ -118,9 +132,11 @@ export class InputController {
   sample(): InputFrame {
     const k = this.keys;
     const axis = (neg: string[], pos: string[]) => (pos.some((c) => k.has(c)) ? 1 : 0) - (neg.some((c) => k.has(c)) ? 1 : 0);
+    this.touchSteer += (this.steerTarget - this.touchSteer) * 0.28;
+    if (Math.abs(this.touchSteer) < 0.01 && this.steerTarget === 0) this.touchSteer = 0;
     let steer = axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']) || this.touchSteer;
     if (this.tiltEnabled) steer = this.tiltSteer();
-    let throttle = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) || this.touchThrottle;
+    let throttle = Math.max(k.has('KeyW') || k.has('ArrowUp') ? 1 : 0, this.touchThrottle);
     let brake = (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) || this.touchBrake;
     let handbrake = k.has('Space') || this.handTouch;
     let clutch = this.clutchHeld || k.has('ShiftLeft') || k.has('ShiftRight') ? 1 : 0;
@@ -216,39 +232,88 @@ export class InputController {
     this.blockGestures(node);
   }
 
-  private bindSteer(wheel: HTMLElement): void {
-    const set = (e: PointerEvent) => {
-      const r = wheel.getBoundingClientRect();
-      // Relative drag: moving left from the touch origin steers left, matching ArrowLeft.
-      const dx = (e.clientX - this.steerOriginX) / Math.max(28, r.width * 0.42);
-      this.touchSteer = Math.max(-1, Math.min(1, dx));
+  private bindGas(el: Element | null): void {
+    if (!el) return;
+    this.gasPedal = el as HTMLElement;
+    const apply = (e: PointerEvent) => {
+      const r = this.gasPedal!.getBoundingClientRect();
+      const fromBottom = (r.bottom - e.clientY) / Math.max(1, r.height);
+      const t = Math.max(0, Math.min(1, fromBottom));
+      this.touchThrottle = t >= 0.9 ? 1 : 0.16 + (t / 0.9) * 0.78;
+      this.paintGas();
     };
-    wheel.addEventListener('pointerdown', (e) => {
+    this.gasPedal.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      this.steerPointer = e.pointerId;
-      this.steerOriginX = e.clientX;
-      try { wheel.setPointerCapture(e.pointerId); } catch { /* unsupported */ }
-      set(e);
+      this.gasPointer = e.pointerId;
+      try { this.gasPedal!.setPointerCapture(e.pointerId); } catch { /* unsupported */ }
+      apply(e);
+      this.gasPedal!.classList.add('held');
     });
-    wheel.addEventListener('pointermove', (e) => {
-      if (this.steerPointer !== e.pointerId) return;
-      set(e);
+    this.gasPedal.addEventListener('pointermove', (e) => {
+      if (this.gasPointer !== e.pointerId) return;
+      apply(e);
     });
     const end = (e: PointerEvent) => {
-      if (this.steerPointer !== e.pointerId) return;
-      this.steerPointer = null;
-      this.touchSteer = 0;
+      if (this.gasPointer !== e.pointerId) return;
+      this.gasPointer = null;
+      this.touchThrottle = 0;
+      this.paintGas();
+      this.gasPedal!.classList.remove('held');
     };
-    wheel.addEventListener('pointerup', end);
-    wheel.addEventListener('pointercancel', end);
-    wheel.addEventListener('lostpointercapture', end);
-    this.blockGestures(wheel);
+    this.gasPedal.addEventListener('pointerup', end);
+    this.gasPedal.addEventListener('pointercancel', end);
+    this.gasPedal.addEventListener('lostpointercapture', end);
+    this.blockGestures(this.gasPedal);
+  }
+
+  private paintGas(): void {
+    if (this.gasFill) this.gasFill.style.height = `${Math.round(this.touchThrottle * 100)}%`;
+  }
+
+  private onSteerPointer(e: PointerEvent, phase: 'down' | 'move' | 'up'): void {
+    if (phase === 'down') {
+      if (this.steerPointer !== null) return;
+      if (e.clientX >= window.innerWidth * 0.5) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button, .menu-drawer, .minimap, .pedal, .icon-btn, .overlay, #boot')) return;
+      this.steerPointer = e.pointerId;
+      this.steerOriginX = e.clientX;
+      this.steerTarget = 0;
+      this.showSteerRing(e.clientX, e.clientY, e.clientX);
+      return;
+    }
+    if (this.steerPointer !== e.pointerId) return;
+    if (phase === 'move') {
+      const dx = e.clientX - this.steerOriginX;
+      const dead = 4;
+      const radius = 80;
+      const mag = Math.max(0, Math.abs(dx) - dead);
+      const signed = Math.sign(dx) * Math.min(1, mag / radius);
+      this.steerTarget = signed;
+      this.showSteerRing(this.steerOriginX, e.clientY, e.clientX);
+      return;
+    }
+    this.steerPointer = null;
+    this.steerTarget = 0;
+    this.hideSteerRing();
+  }
+
+  private showSteerRing(anchorX: number, anchorY: number, currentX: number): void {
+    if (!this.steerRing || !this.steerDot) return;
+    this.steerRing.hidden = false;
+    this.steerRing.style.left = `${anchorX}px`;
+    this.steerRing.style.top = `${anchorY}px`;
+    const dx = Math.max(-80, Math.min(80, currentX - anchorX));
+    this.steerDot.style.transform = `translate(${dx}px, 0)`;
+  }
+
+  private hideSteerRing(): void {
+    if (this.steerRing) this.steerRing.hidden = true;
   }
 
   private applyHolds(): void {
     const roles = new Set(this.holds.values());
-    this.touchThrottle = roles.has('gas') ? 1 : 0;
     this.touchBrake = roles.has('brake') ? 1 : 0;
     this.touchHorn = roles.has('horn');
     this.touchCb = roles.has('cb');
@@ -261,7 +326,14 @@ export class InputController {
     }
     if (this.steerPointer === id) {
       this.steerPointer = null;
-      this.touchSteer = 0;
+      this.steerTarget = 0;
+      this.hideSteerRing();
+    }
+    if (this.gasPointer === id) {
+      this.gasPointer = null;
+      this.touchThrottle = 0;
+      this.paintGas();
+      this.gasPedal?.classList.remove('held');
     }
   }
 
@@ -271,7 +343,7 @@ export class InputController {
 
   private guard(root: HTMLElement): void {
     // Hold controls need gesture blocking. Menu, lights, and radio must keep their taps on iOS.
-    root.querySelectorAll('#btn-gas, #btn-brake, #btn-horn, #btn-cb, #wheelpad').forEach((el) => this.blockGestures(el as HTMLElement));
+    root.querySelectorAll('#btn-gas, #btn-brake, #btn-horn, #btn-cb').forEach((el) => this.blockGestures(el as HTMLElement));
   }
 
   private blockGestures(el: HTMLElement): void {

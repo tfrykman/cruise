@@ -232,7 +232,8 @@ export async function loadMustang(): Promise<MustangVisual> {
     update(st, dt, opts) {
       root.position.set(st.x, st.y, st.z);
       root.rotation.set(st.pitch, st.yaw, st.roll);
-      wheelHub.rotation.z = -opts.steer * 0.85;
+      // Match the flipped drivetrain steer: a left command turns the wheel counter-clockwise.
+      wheelHub.rotation.z = opts.steer * 0.85;
       gloves.setSteer(opts.steer);
       if (opts.shifting) gloves.setRightAction('shift', 1);
       else if (opts.radioReach) gloves.setRightAction('radio', 1);

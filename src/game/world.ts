@@ -55,7 +55,7 @@ export async function buildWorld(scene: THREE.Scene, map: PeninsulaMap, mobile: 
   const terrain = buildTerrainChunks(map, groundMat, mobile);
   group.add(terrain);
 
-  const asphalt = createSurfaceMaterial('asphalt_dry', { markings: 'yellow_dashed', size: 256, repeat: [1, 8] });
+  const asphalt = createSurfaceMaterial('asphalt_dry', { markings: 'yellow_double', size: 256, repeat: [1, 8] });
   asphalt.polygonOffset = true;
   asphalt.polygonOffsetFactor = -2;
   asphalt.polygonOffsetUnits = -2;
@@ -85,7 +85,7 @@ export async function buildWorld(scene: THREE.Scene, map: PeninsulaMap, mobile: 
 
   const pack = await createBiomeFoliagePack('peninsula', 19, { useEzTree: false, useVegetation: false });
   const scatter = pack.scatterInstances({
-    count: mobile ? 1400 : 2800,
+    count: mobile ? 1600 : 2800,
     area: {
       center: [(map.manifest.minX + map.manifest.maxX) / 2, (map.manifest.minZ + map.manifest.maxZ) / 2],
       width: map.manifest.maxX - map.manifest.minX - 80,
@@ -100,8 +100,8 @@ export async function buildWorld(scene: THREE.Scene, map: PeninsulaMap, mobile: 
   });
   group.add(scatter.group);
   const localForest = pack.scatterInstances({
-    count: mobile ? 180 : 320,
-    area: { center: [map.spawn.x, map.spawn.z], width: 220, depth: 220 },
+    count: mobile ? 420 : 640,
+    area: { center: [map.spawn.x, map.spawn.z], width: 260, depth: 260 },
     seed: 44,
     prototypes: ['pine', 'fir', 'deciduous', 'aspen'],
     scale: [8, 14],
@@ -110,6 +110,21 @@ export async function buildWorld(scene: THREE.Scene, map: PeninsulaMap, mobile: 
     castShadow: !mobile,
   });
   group.add(localForest.group);
+  const roadside = pack.scatterInstances({
+    count: mobile ? 700 : 1100,
+    area: { center: [map.spawn.x, map.spawn.z], width: 420, depth: 420 },
+    seed: 71,
+    prototypes: ['pine', 'fir', 'deciduous', 'aspen'],
+    scale: [7, 12],
+    heightAt: (x, z) => map.heightAt(x, z),
+    mask: (x, z) => {
+      const d = map.surfaceAt(x, z, false, false).dist;
+      return !map.isWater(x, z) && d > 7.2 && d < 26;
+    },
+    castShadow: !mobile,
+  });
+  group.add(roadside.group);
+  group.add(buildGuardrails(map));
 
   const grass = createStylizedGrassField({
     biome: 'peninsula',
@@ -363,6 +378,37 @@ function mergeRoadMeshes(roads: RoadFeature[], map: PeninsulaMap, material: THRE
   return mesh;
 }
 
+function buildGuardrails(map: PeninsulaMap): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'guardrails';
+  const postMat = new THREE.MeshStandardMaterial({ color: 0xcbb89a, roughness: 0.82, metalness: 0.02 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xb08958, roughness: 0.7, metalness: 0.04 });
+  for (const road of map.roads) {
+    if (road.name !== 'Shore Road' && road.name !== 'Skyline Road') continue;
+    const pts = road.points;
+    for (let i = 2; i < pts.length - 2; i += 2) {
+      const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+      const ax = b[0] - a[0], az = b[2] - a[2];
+      const bx = c[0] - b[0], bz = c[2] - b[2];
+      const cross = ax * bz - az * bx;
+      if (Math.abs(cross) < 4) continue;
+      const len = Math.hypot(ax, az) || 1;
+      const side = cross > 0 ? 1 : -1;
+      const rx = (az / len) * side, rz = (-ax / len) * side;
+      const x = b[0] + rx * (road.width * 0.5 + 1.3);
+      const z = b[2] + rz * (road.width * 0.5 + 1.3);
+      const y = map.heightAt(x, z);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.85, 0.12), postMat);
+      post.position.set(x, y + 0.42, z);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.6), railMat);
+      rail.position.set(x, y + 0.72, z);
+      rail.rotation.y = Math.atan2(ax, az);
+      group.add(post, rail);
+    }
+  }
+  return group;
+}
+
 function buildRepairBay(map: PeninsulaMap): THREE.Group {
   const g = new THREE.Group();
   const y = map.heightAt(map.repair.x, map.repair.z) + 0.04;
@@ -399,8 +445,8 @@ function makeSky(): THREE.Mesh {
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      uHorizon: { value: new THREE.Color(0xf0c49a) },
-      uZenith: { value: new THREE.Color(0x8eafc8) },
+      uHorizon: { value: new THREE.Color(0xf6d2b0) },
+      uZenith: { value: new THREE.Color(0xc5c0dc) },
       uSunDir: { value: new THREE.Vector3(0.3, 0.8, 0.2) },
     },
     vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
@@ -409,7 +455,7 @@ function makeSky(): THREE.Mesh {
       uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uSunDir;
       void main(){
         float h = clamp(normalize(vP).y * 0.5 + 0.5, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uZenith, pow(h, 0.85));
+        vec3 col = mix(uHorizon, uZenith, pow(smoothstep(0.28, 0.92, h), 0.9));
         float sun = pow(max(dot(normalize(vP), normalize(uSunDir)), 0.0), 180.0);
         col += vec3(1.0, 0.92, 0.75) * sun * 1.4;
         gl_FragColor = vec4(col, 1.0);
@@ -442,8 +488,14 @@ function updateSky(
   hemi.intensity = 0.42 + day * 0.62;
   ambient.intensity = 0.18 + night * 0.08 + over * 0.08;
   const mat = sky.material as THREE.ShaderMaterial;
-  const horizon = new THREE.Color().setHSL(0.06, 0.62, 0.68 - night * 0.3 - over * 0.08);
-  const zenith = new THREE.Color().setHSL(0.08, 0.32, 0.52 - night * 0.22 - over * 0.08);
+  const horizon = new THREE.Color(0xf6d2b0).lerp(new THREE.Color(0xf3c2a4), dusk * 0.35);
+  const zenith = new THREE.Color(0xc9c4e0).lerp(new THREE.Color(0xb7c6de), 0.35);
+  if (night > 0.72) {
+    horizon.multiplyScalar(0.35);
+    zenith.multiplyScalar(0.28);
+  }
+  void day;
+  void over;
   mat.uniforms.uHorizon.value.copy(horizon);
   mat.uniforms.uZenith.value.copy(zenith);
   mat.uniforms.uSunDir.value.copy(sunDir);

@@ -124,8 +124,10 @@ export class VehiclePhysics {
     const speedLat = st.vx * rightX + st.vz * rightZ;
     st.speed = Math.hypot(st.vx, st.vz);
 
-    // Negative steer is the driver's left: ArrowLeft, KeyA, and a left drag on STEER.
-    const steer = input.steer * MAX_STEER * (1 - Math.min(0.45, st.speed / 70));
+    // Input is negative for a left command. The chase camera's screen-right is cross(forward, up),
+    // which is the opposite of the physics right axis, so the drivetrain steer sign is flipped
+    // to make a left command yaw the nose toward screen-left.
+    const steer = -input.steer * MAX_STEER * (1 - Math.min(0.45, st.speed / 70));
     const wheelLocal = [
       { x: -0.78, z: 1.32, front: true, drive: false },
       { x: 0.78, z: 1.32, front: true, drive: false },

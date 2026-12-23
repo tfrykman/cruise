@@ -95,10 +95,7 @@ export class Hud {
         <button class="menu-action" id="menu-crack" type="button">Crack Windshield</button>
         <button class="menu-action" id="menu-repair" type="button">Repair Car / Reset</button>
       </div>
-      <div class="steer-pad touch-ui touch-ctrl" id="wheelpad">
-        <span class="steer-cue"><span>‹</span><span class="steer-ring"></span><span>›</span></span>
-        <span class="steer-label">STEER</span>
-      </div>
+      <div class="steer-float" id="steer-float" hidden><span id="steer-dot"></span></div>
       <div class="cluster">
         <div class="speedbox">
           <div class="rpmbar" id="rpmbar"></div>
@@ -116,7 +113,7 @@ export class Hud {
       </div>
       <div class="pedals touch-ui">
         <button class="pedal brake touch-ctrl" id="btn-brake" type="button">BRAKE</button>
-        <button class="pedal gas touch-ctrl" id="btn-gas" type="button">GAS</button>
+        <button class="pedal gas touch-ctrl" id="btn-gas" type="button"><span class="gas-fill" id="gas-fill"></span><span class="gas-label">GAS</span></button>
       </div>
       <div class="shifter" id="shifter-wrap" style="display:none"><canvas id="shifter" width="150" height="120"></canvas></div>
       <div class="overlay" id="summary">

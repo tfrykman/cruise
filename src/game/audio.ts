@@ -2,6 +2,7 @@ import { FiringOrderEngineAudio } from '../driving-kit/engineAudio';
 import { DrivingEnvAudio } from '../driving-kit/drivingEnvAudio';
 import workletSource from '../driving-kit/engineWorklet.js?raw';
 import type { VehicleState } from './physics';
+import { createRadio, type RadioHandle } from './radio';
 
 export const RADIO_STATIONS = [
   { ch: 1, name: 'FM 98.7 · CLASSIC ROCK' },
@@ -22,8 +23,7 @@ export class GameAudio {
   station = 0;
   radioOn = true;
   private ctx: AudioContext | null = null;
-  private radioGain: GainNode | null = null;
-  private radioOsc: OscillatorNode | null = null;
+  private radio: RadioHandle | null = null;
   private cbGain: GainNode | null = null;
   started = false;
 
@@ -31,10 +31,35 @@ export class GameAudio {
     this.engine = new FiringOrderEngineAudio({ preset: 'mustang69', workletSource, masterVolume: 0.7 });
   }
 
+  unlockFromGesture(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (!this.started && this.engine.context !== ctx) {
+      this.engine = new FiringOrderEngineAudio({ context: ctx, preset: 'mustang69', workletSource, masterVolume: 0.7 });
+    }
+    if (ctx.state === 'suspended') void ctx.resume();
+    const buf = ctx.createBuffer(1, 1, 22050);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start(0);
+    if (this.radio) this.radio.setOn(this.radioOn);
+  }
+
+  contextState(): string {
+    return this.ctx?.state ?? this.engine.context?.state ?? 'none';
+  }
+
+  radioRms(): number {
+    return this.radio?.rms() ?? 0;
+  }
+
   async start(): Promise<void> {
+    this.unlockFromGesture();
     await this.engine.start();
     this.ctx = this.engine.context;
     if (!this.ctx) return;
+    this.unlockFromGesture();
     this.env = new DrivingEnvAudio({ context: this.ctx, preset: 'mustang69', masterVolume: 0.75 });
     await this.env.start();
     this.buildRadio();
@@ -71,13 +96,14 @@ export class GameAudio {
 
   nextStation(): void {
     this.station = (this.station + 1) % RADIO_STATIONS.length;
-    this.tuneRadio();
+    this.radio?.chirp();
+    this.radio?.setStation(this.station);
   }
 
   setRadioOn(on: boolean): void {
     this.radioOn = on;
-    if (!this.radioGain || !this.ctx) return;
-    this.radioGain.gain.setTargetAtTime(on ? 0.035 : 0, this.ctx.currentTime, 0.04);
+    this.radio?.setOn(on);
+    if (on) this.radio?.chirp();
   }
 
   toggleRadio(): void {
@@ -93,26 +119,23 @@ export class GameAudio {
     if (active) this.squelch();
   }
 
-  private buildRadio(): void {
-    if (!this.ctx) return;
-    this.radioGain = this.ctx.createGain();
-    this.radioGain.gain.value = 0.035;
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = 1200;
-    this.radioOsc = this.ctx.createOscillator();
-    this.radioOsc.type = 'sawtooth';
-    this.radioOsc.frequency.value = 196;
-    this.radioOsc.connect(filter);
-    filter.connect(this.radioGain);
-    this.radioGain.connect(this.ctx.destination);
-    this.radioOsc.start();
-    this.tuneRadio();
+  private ensureContext(): AudioContext | null {
+    if (this.ctx) return this.ctx;
+    if (this.engine.context) {
+      this.ctx = this.engine.context;
+      return this.ctx;
+    }
+    const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    this.ctx = new Ctor();
+    return this.ctx;
   }
 
-  private tuneRadio(): void {
-    if (!this.radioOsc || !this.ctx) return;
-    this.radioOsc.frequency.setTargetAtTime(160 + this.station * 18, this.ctx.currentTime, 0.05);
+  private buildRadio(): void {
+    if (!this.ctx || this.radio) return;
+    this.radio = createRadio(this.ctx, this.ctx.destination);
+    this.radio.setStation(this.station);
+    this.radio.setOn(this.radioOn);
   }
 
   private buildCb(): void {

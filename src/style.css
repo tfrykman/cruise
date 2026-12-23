@@ -78,6 +78,7 @@ html, body, #app { margin: 0; width: 100%; height: 100%; overflow: hidden; backg
   white-space: nowrap;
 }
 .radio-banner.show { opacity: 1; }
+.radio-banner { transition: opacity 0.45s ease; }
 .radio-banner .dot { color: #ff9a3c; }
 
 .icon-row {
@@ -183,7 +184,27 @@ body.tilt-on .steer-pad { display: none !important; }
   font-size: 11px; letter-spacing: 0.12em; font-weight: 700;
 }
 .pedal.brake { background: rgba(122, 42, 36, 0.72); }
-.pedal.gas { width: 78px; height: 108px; background: rgba(28, 110, 58, 0.78); }
+.pedal.gas {
+  width: 78px; height: 176px; position: relative; overflow: hidden;
+  background: rgba(28, 110, 58, 0.55);
+}
+.gas-fill {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
+  background: linear-gradient(to top, rgba(92, 220, 120, 0.95), rgba(186, 255, 150, 0.8));
+  box-shadow: 0 0 16px rgba(140, 255, 160, 0.45);
+  pointer-events: none;
+}
+.gas-label { position: relative; z-index: 1; }
+.steer-float {
+  position: absolute; width: 84px; height: 84px; margin: -42px 0 0 -42px;
+  border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.45);
+  background: rgba(255,255,255,0.08); pointer-events: none; z-index: 6;
+}
+.steer-float[hidden] { display: none; }
+.steer-float span {
+  position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px;
+  border-radius: 50%; background: rgba(255,255,255,0.82);
+}
 .pedal.held { filter: brightness(1.22); }
 
 .shifter {
@@ -206,7 +227,6 @@ body.tilt-on .steer-pad { display: none !important; }
 .overlay button { margin-top: 8px; border: 0; border-radius: 999px; padding: 10px 16px; background: var(--accent); font-weight: 700; }
 
 .touch-ui { display: none; }
-body.show-touch .steer-pad.touch-ui,
 body.show-touch .pedals.touch-ui { display: flex !important; }
 body.hide-touch .touch-ui { display: none !important; }
 body.show-touch.tilt-on .steer-pad { display: none !important; }
@@ -216,7 +236,6 @@ body.show-touch.tilt-on .steer-pad { display: none !important; }
 .photo .radio-banner { display: none; }
 
 @media (pointer: coarse), (max-width: 920px), (max-height: 500px) {
-  body:not(.hide-touch) .steer-pad.touch-ui,
   body:not(.hide-touch) .pedals.touch-ui { display: flex; }
   body:not(.hide-touch).tilt-on .steer-pad { display: none !important; }
   .cluster {
@@ -237,7 +256,7 @@ body.show-touch.tilt-on .steer-pad { display: none !important; }
   .cluster { bottom: max(10px, env(safe-area-inset-bottom)); }
   .speedbox { min-width: 150px; padding: 6px 10px; }
   .speedbox .mph { font-size: 28px; }
-  .steer-pad { width: 168px; height: 88px; }
+  .pedal.gas { height: 176px; }
   .radio-banner { top: max(10px, env(safe-area-inset-top)); }
 }
 
@@ -245,6 +264,6 @@ body.show-touch.tilt-on .steer-pad { display: none !important; }
   .icon-row { top: max(10px, env(safe-area-inset-top)); }
   .radio-banner { top: calc(max(10px, env(safe-area-inset-top)) + 48px); }
   .cluster { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 118px); }
-  .steer-pad { width: 168px; height: 90px; }
+  .pedal.gas { height: 210px; }
   .shifter { bottom: 230px; }
 }

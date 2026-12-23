@@ -25,13 +25,16 @@ export class CruiseGame {
   private skids: SkidMarkSystem;
   private particles: SurfaceParticleSystem;
   private cam: CamMode = 'CHASE';
+  private camYaw = 0;
+  private camPos = new THREE.Vector3();
+  private camReady = false;
   private lookYaw = 0;
   private lookPitch = 0;
   private lookIdle = 0;
   private clock = new THREE.Clock();
   private acc = 0;
   private runTime = 0;
-  private todHours = 17.45;
+  private todHours = 16.35;
   private weather: WeatherMode = 'auto';
   private autoWeather: WeatherMode = 'Clear';
   private weatherTimer = 0;
@@ -81,7 +84,7 @@ export class CruiseGame {
     }
     this.skids = new SkidMarkSystem({ maxSegments: this.mobile ? 8000 : 18000, wheelCount: 4 });
     this.particles = new SurfaceParticleSystem({ maxParticles: this.mobile ? 1200 : 2500 });
-    this.scene.fog = new THREE.FogExp2(0xe4c4a0, 0.00135);
+    this.scene.fog = new THREE.FogExp2(0xf0c8a4, 0.00155);
     this.scene.add(this.camera);
     const fill = new THREE.DirectionalLight(0xfff4e4, 0.7);
     fill.position.set(-4, 6, 8);
@@ -110,8 +113,14 @@ export class CruiseGame {
     status('Ready to cruise.');
   }
 
+  unlockAudio(): void {
+    this.audio.unlockFromGesture();
+  }
+
   async startAudio(): Promise<void> {
+    this.audio.unlockFromGesture();
     await this.audio.start();
+    this.audio.unlockFromGesture();
   }
 
   begin(): void {
@@ -128,11 +137,14 @@ export class CruiseGame {
       this.audio.setCabin(this.cam === 'COCKPIT');
     };
     this.hud.onRadio = () => {
-      this.audio.nextStation();
+      this.audio.unlockFromGesture();
+      if (!this.audio.radioOn) this.audio.setRadioOn(true);
+      else this.audio.nextStation();
       this.radioReach = 0.7;
       this.hud.showRadio(this.hud.stationLabel(this.audio.station, this.audio.radioOn));
     };
     this.hud.onRadioPower = () => {
+      this.audio.unlockFromGesture();
       this.audio.toggleRadio();
       this.hud.showRadio(this.hud.stationLabel(this.audio.station, this.audio.radioOn));
     };
@@ -212,7 +224,9 @@ export class CruiseGame {
     if (this.input.consumeCamera()) this.cycleCam();
     if (this.input.headlightsToggle) { this.lightsManual = true; this.headlights = !this.headlights; }
     if (this.input.radioNext) {
-      this.audio.nextStation();
+      this.audio.unlockFromGesture();
+      if (!this.audio.radioOn) this.audio.setRadioOn(true);
+      else this.audio.nextStation();
       this.radioReach = 0.7;
       this.hud.showRadio(this.hud.stationLabel(this.audio.station, this.audio.radioOn));
     }
@@ -420,17 +434,35 @@ export class CruiseGame {
       this.camera.lookAt(this.camera.position.clone().add(look).add(new THREE.Vector3(0, -0.025 + this.lookPitch, 0)));
       this.camera.fov = 76;
       this.camera.near = 0.05;
-    } else if (this.cam === 'RALLY') {
-      const back = fwd.clone().multiplyScalar(-9);
-      this.camera.position.set(st.x + back.x, st.y + 7.5, st.z + back.z);
-      this.camera.lookAt(st.x, st.y + 0.6, st.z);
-      this.camera.fov = 55;
-      this.camera.near = 0.08;
+      this.camYaw = st.yaw;
     } else {
-      const back = fwd.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.lookYaw).multiplyScalar(-6.4);
-      this.camera.position.set(st.x + back.x, st.y + 2.3 + this.lookPitch, st.z + back.z);
-      this.camera.lookAt(st.x + fwd.x * 4, st.y + 0.8, st.z + fwd.z * 4);
-      this.camera.fov = 60;
+      const aerial = this.cam === 'RALLY';
+      let targetYaw = st.yaw;
+      if (st.speed > 2.5) {
+        const velYaw = Math.atan2(st.vx, st.vz);
+        targetYaw = lerpAngle(st.yaw, velYaw, 0.28);
+      }
+      targetYaw += this.lookYaw;
+      if (!this.camReady) {
+        this.camYaw = targetYaw;
+        this.camPos.set(st.x, st.y, st.z);
+        this.camReady = true;
+      }
+      const yawK = 1 - Math.exp(-(aerial ? 1.15 : 1.35) * dt);
+      const posK = 1 - Math.exp(-(aerial ? 2.4 : 3.4) * dt);
+      this.camYaw = lerpAngle(this.camYaw, targetYaw, yawK);
+      const follow = new THREE.Vector3(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
+      const pull = (aerial ? 10.5 : 6.6) + Math.min(3.2, st.speed * 0.05);
+      const height = (aerial ? 7.6 : 2.35) + this.lookPitch;
+      const desired = new THREE.Vector3(st.x - follow.x * pull, st.y + height, st.z - follow.z * pull);
+      this.camPos.x += (desired.x - this.camPos.x) * posK;
+      this.camPos.z += (desired.z - this.camPos.z) * posK;
+      this.camPos.y += (desired.y - this.camPos.y) * (1 - Math.exp(-2.2 * dt));
+      const ground = this.map.heightAt(this.camPos.x, this.camPos.z);
+      if (this.camPos.y < ground + 1.6) this.camPos.y = ground + 1.6;
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(st.x + follow.x * (aerial ? 2 : 4), st.y + 0.75, st.z + follow.z * (aerial ? 2 : 4));
+      this.camera.fov = (aerial ? 54 : 60) + Math.min(8, st.speed * 0.11);
       this.camera.near = 0.08;
     }
     this.camera.updateProjectionMatrix();
@@ -524,6 +556,10 @@ export class CruiseGame {
       lights: this.car.lightState,
       headlights: this.headlights,
       menuOpen: !(this.hud.root.querySelector('#menu-drawer') as HTMLElement).hidden,
+      camYaw: this.camYaw,
+      cam: this.cam,
+      audio: { state: this.audio.contextState(), rms: this.audio.radioRms(), radioOn: this.audio.radioOn, station: this.audio.station },
+      throttle: this.lastInput.throttle,
       spawn: this.map.spawn,
       repair: this.map.repair,
       surface: hit,
@@ -549,6 +585,13 @@ export class CruiseGame {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
   }
+}
+
+function lerpAngle(a: number, b: number, t: number): number {
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
 }
 
 function formatTod(h: number): string {

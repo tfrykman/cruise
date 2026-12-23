@@ -98,7 +98,7 @@ export const BIOME_PALETTES: Record<BiomeId, BiomePalette> = {
     ground: { base: 0x8d9470, accent: 0xa3a67c, rock: 0x9a8f7c },
     road: 'asphalt_dry',
     shoulder: 'gravel',
-    foliage: { conifer: 0x4d6b4a, coniferDark: 0x314838, deciduous: 0xc4784a, shrub: 0x8a7a52, trunk: 0x6a4630, snowCap: 0xf3f7fb },
+    foliage: { conifer: 0x3f5a45, coniferDark: 0x2a3c32, deciduous: 0xc46a3a, shrub: 0x8d7a4e, trunk: 0xd8cbb6, snowCap: 0xf3f7fb },
     grass: { base: 0x6f7d52, tip: 0xa3ad72 },
     water: { shallow: 0x6ec9c8, deep: 0x1e5f86, foam: 0xf3fbfb },
     snow: 0xf2f6f8,
@@ -305,9 +305,11 @@ function asphalt(wet: boolean): SurfaceShader {
         // damp sheen overall
         rough = lerp(rough, rough * 0.8, 0.5);
       }
-      let paint = roadMarkings(u, v, markings);
+      const centerPaint = roadMarkings(u, v, markings);
+      const edgePaint = markings === 'yellow_double' ? roadMarkings(u, v, 'white_edges') : 0;
+      let paint = Math.max(centerPaint, edgePaint);
       if (paint > 0) {
-        const yellow = markings === 'yellow_dashed' || markings === 'yellow_double';
+        const yellow = centerPaint >= edgePaint && (markings === 'yellow_dashed' || markings === 'yellow_double');
         const wear = 0.75 + 0.25 * fine; // worn, slightly patchy vintage paint
         const pc = scaleRgb(yellow ? PAINT_YELLOW : PAINT_WHITE, wear * (wet ? 0.85 : 1));
         col = mixRgb(col, pc, paint * 0.92);
