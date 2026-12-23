@@ -1,0 +1,21 @@
+{
+  "name": "cruise",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "bake:peninsula": "node scripts/bake-real-map.mjs --preset peninsula --bbox 45.140,-87.248,45.195,-87.175 --out public/maps/peninsula-raw --cache .map-cache --chunk-size 400 --height-spacing 8 && node scripts/compact-map.mjs public/maps/peninsula-raw public/maps/peninsula"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.6"
+  }
+}

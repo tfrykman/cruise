@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#0b1320" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23111'/><path d='M4 20h24l-3-8H8z' fill='%23c9a227'/></svg>" />
+    <title>Cruise — Peninsula State Park</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="view"></canvas>
+      <div id="hud"></div>
+      <div id="boot">
+        <div class="boot-card">
+          <p class="boot-kicker">CRUISE · MILESTONE 1</p>
+          <h1>Peninsula State Park</h1>
+          <p class="boot-sub">1969 Mustang Mach 1 · Door County, Wisconsin</p>
+          <p id="boot-status">Loading the park…</p>
+          <button id="boot-start" type="button" disabled>Start Engine</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

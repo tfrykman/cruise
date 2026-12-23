@@ -1,0 +1,34 @@
+{
+  "name": "Peninsula State Park, Door County, WI (free-roam)",
+  "scale": "1:1",
+  "origin": {
+    "lat": 45.167500000000004,
+    "lon": -87.2115
+  },
+  "bbox": {
+    "south": 45.14,
+    "west": -87.248,
+    "north": 45.195,
+    "east": -87.175
+  },
+  "minX": -2872,
+  "minZ": -3064,
+  "maxX": 2872,
+  "maxZ": 3064,
+  "cols": 719,
+  "rows": 767,
+  "spacing": 8,
+  "elevation": {
+    "source": "AWS Terrain Tiles (Terrarium)",
+    "zoom": 14,
+    "min": 176.6,
+    "max": 237.1
+  },
+  "roadCount": 472,
+  "waterCount": 256,
+  "forestCount": 0,
+  "attribution": [
+    "© OpenStreetMap contributors (ODbL)",
+    "Terrain tiles: Mapzen/AWS Terrain Tiles (sources include USGS 3DEP, SRTM and others)"
+  ]
+}
