@@ -31,7 +31,7 @@ export class CruiseGame {
   private clock = new THREE.Clock();
   private acc = 0;
   private runTime = 0;
-  private todHours = 16.25;
+  private todHours = 17.45;
   private weather: WeatherMode = 'auto';
   private autoWeather: WeatherMode = 'Clear';
   private weatherTimer = 0;
@@ -81,7 +81,7 @@ export class CruiseGame {
     }
     this.skids = new SkidMarkSystem({ maxSegments: this.mobile ? 8000 : 18000, wheelCount: 4 });
     this.particles = new SurfaceParticleSystem({ maxParticles: this.mobile ? 1200 : 2500 });
-    this.scene.fog = new THREE.FogExp2(0xc5dde8, 0.00115);
+    this.scene.fog = new THREE.FogExp2(0xe4c4a0, 0.00135);
     this.scene.add(this.camera);
     const fill = new THREE.DirectionalLight(0xfff4e4, 0.7);
     fill.position.set(-4, 6, 8);
@@ -445,8 +445,8 @@ export class CruiseGame {
     this.world.headlightR.position.copy(base).addScaledVector(right, 0.6).addScaledVector(fwd, 1.8);
     this.world.headlightL.target.position.copy(base).addScaledVector(fwd, 18);
     this.world.headlightR.target.position.copy(base).addScaledVector(fwd, 18);
-    const night = this.todHours < 6.2 || this.todHours > 19.4;
-    this.world.setHeadlightCones(this.headlights, night ? 8 : 2.2);
+    this.world.setHeadlightCones(this.headlights, this.headlights ? 7.5 : 0);
+    this.world.placeHeadlightBeams(base, fwd, this.headlights);
     const back = fwd.clone().multiplyScalar(-1);
     this.rearFill.position.set(st.x + back.x * 6, st.y + 3.2, st.z + back.z * 6);
     this.rearFill.target.position.set(st.x, st.y + 0.7, st.z);
@@ -519,6 +519,11 @@ export class CruiseGame {
       yaw: st.yaw,
       speed: st.speed,
       input: this.lastInput,
+      mph: st.speed * 2.236936,
+      heading: [Math.sin(st.yaw), Math.cos(st.yaw)],
+      lights: this.car.lightState,
+      headlights: this.headlights,
+      menuOpen: !(this.hud.root.querySelector('#menu-drawer') as HTMLElement).hidden,
       spawn: this.map.spawn,
       repair: this.map.repair,
       surface: hit,

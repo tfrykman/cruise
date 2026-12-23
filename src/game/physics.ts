@@ -124,6 +124,7 @@ export class VehiclePhysics {
     const speedLat = st.vx * rightX + st.vz * rightZ;
     st.speed = Math.hypot(st.vx, st.vz);
 
+    // Negative steer is the driver's left: ArrowLeft, KeyA, and a left drag on STEER.
     const steer = input.steer * MAX_STEER * (1 - Math.min(0.45, st.speed / 70));
     const wheelLocal = [
       { x: -0.78, z: 1.32, front: true, drive: false },
@@ -146,14 +147,17 @@ export class VehiclePhysics {
     const targetRpm = 780 + drivenOmega * 9.4;
     const throttle = input.throttle;
     if (st.gear === 0 || clutch < 0.4) {
-      st.rpm += ((900 + throttle * 4200) - st.rpm) * Math.min(1, dt * 6);
+      st.rpm += ((820 + throttle * 4200) - st.rpm) * Math.min(1, dt * 6);
     } else {
-      st.rpm += (Math.max(780, Math.min(6200, targetRpm + throttle * 400)) - st.rpm) * Math.min(1, dt * 8);
+      const cruiseRpm = Math.max(820, Math.min(6200, targetRpm + throttle * 700));
+      st.rpm += (cruiseRpm - st.rpm) * Math.min(1, dt * 8);
     }
 
-    const engineTorque = st.gear === 0 ? 0 : (220 + throttle * 520) * clutch * (st.rpm < 5600 ? 1 : 0.35);
+    // No idle torque: throttle 0 produces zero drive force so the car can sit still and coast.
+    const engineTorque = st.gear === 0 || throttle <= 0.01 ? 0 : throttle * 740 * clutch * (st.rpm < 5600 ? 1 : 0.35);
     const driveForceTotal = st.gear === 0 ? 0 : (engineTorque * Math.abs(gearRatio) * FINAL) / WHEEL_R * Math.sign(st.gear || 1) * 1.35;
     const brakeForce = input.brake * 9800 + (input.handbrake ? 6200 : 0);
+    const engineBraking = throttle <= 0.01 && st.gear !== 0 && Math.abs(speedLong) > 0.2 ? 980 : 0;
 
     for (let i = 0; i < 4; i++) {
       const w = wheelLocal[i];
@@ -193,7 +197,7 @@ export class VehiclePhysics {
       let fLong = 0;
       if (w.drive) fLong += driveForceTotal * 0.5;
       const brakeShare = w.front ? 0.62 : input.handbrake ? 0.9 : 0.38;
-      if (Math.abs(vLong) > 0.15) fLong -= Math.sign(vLong) * brakeForce * brakeShare * 0.25;
+      if (Math.abs(vLong) > 0.15) fLong -= Math.sign(vLong) * (brakeForce * brakeShare * 0.25 + engineBraking * (w.drive ? 0.5 : 0.12));
       else if (input.brake > 0.2 || input.handbrake) fLong -= Math.sign(vLong || 1) * 200;
 
       const slipRatio = Math.abs(fLong) / Math.max(800, maxF);
@@ -232,7 +236,7 @@ export class VehiclePhysics {
     else st.airTime = 0;
 
     const drag = 0.42 * st.speed * st.speed;
-    const rollResist = groundedCount ? 180 : 0;
+    const rollResist = groundedCount ? 260 : 0;
     const ax = (forceLong - Math.sign(speedLong || 1) * (drag + rollResist)) / MASS;
     const ayaw = torqueYaw / IZZ;
 
@@ -252,6 +256,14 @@ export class VehiclePhysics {
     st.x += st.vx * dt;
     st.z += st.vz * dt;
     st.y += st.vy * dt;
+    st.speed = Math.hypot(st.vx, st.vz);
+    // Parked or fully coasted to a stop: kill residual creep.
+    if (input.throttle <= 0.01 && input.brake <= 0.01 && !input.handbrake && st.speed < 0.18) {
+      st.vx = 0;
+      st.vz = 0;
+      st.speed = 0;
+      st.yawRate *= 0.4;
+    }
     if (st.y < targetY && groundedCount) {
       st.y = targetY;
       st.vy = 0;

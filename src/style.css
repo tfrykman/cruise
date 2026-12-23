@@ -97,7 +97,7 @@ html, body, #app { margin: 0; width: 100%; height: 100%; overflow: hidden; backg
   backdrop-filter: blur(10px);
 }
 .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.icon-btn.on { color: #f0b429; border-color: rgba(240, 180, 41, 0.7); background: rgba(72, 48, 8, 0.72); }
+.icon-btn.on { color: #ffd56a; border-color: rgba(255, 196, 74, 0.95); background: rgba(120, 74, 8, 0.88); box-shadow: 0 0 12px rgba(255, 186, 64, 0.55); }
 .icon-btn.held { filter: brightness(1.25); }
 
 .menu-drawer {
@@ -113,7 +113,7 @@ html, body, #app { margin: 0; width: 100%; height: 100%; overflow: hidden; backg
   border: 1px solid var(--line);
   background: rgba(8, 12, 18, 0.88);
   backdrop-filter: blur(14px);
-  z-index: 8;
+  z-index: 40;
 }
 .menu-drawer[hidden] { display: none; }
 .menu-kicker { margin: 8px 0 6px; font-size: 10px; letter-spacing: 0.14em; color: var(--muted); }
@@ -227,6 +227,13 @@ body.show-touch.tilt-on .steer-pad { display: none !important; }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
+  .menu-drawer {
+    top: calc(max(8px, env(safe-area-inset-top)) + 44px);
+    width: min(250px, 42vw);
+    max-height: calc(100vh - 56px);
+    padding: 8px;
+  }
+  .menu-row button, .menu-action { padding: 5px 7px; font-size: 11px; }
   .cluster { bottom: max(10px, env(safe-area-inset-bottom)); }
   .speedbox { min-width: 150px; padding: 6px 10px; }
   .speedbox .mph { font-size: 28px; }

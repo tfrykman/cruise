@@ -21,6 +21,7 @@ export interface MustangVisual {
   rainAmount: number;
   crackAmount: number;
   wiperPhase: number;
+  lightState: { headlights: boolean; braking: boolean; tail: number; head: number };
   update: (state: VehicleState, dt: number, opts: VisualOpts) => void;
   setCrack: (v: number) => void;
   triggerBackfire: () => void;
@@ -55,20 +56,20 @@ export async function loadMustang(): Promise<MustangVisual> {
         if (std.color && std.color.getHex() < 0x222222) std.color.offsetHSL(0, 0, 0.08);
         if ((std.name || '').includes('1210060001') || mesh.name.includes('1210060001')) {
           const paint = new THREE.MeshPhysicalMaterial({
-            color: 0x1a1d1c,
-            map: std.map,
-            metalness: 0.62,
-            roughness: 0.28,
-            clearcoat: 0.85,
-            clearcoatRoughness: 0.16,
-            envMapIntensity: 1.85,
+            color: 0x3f5c46,
+            metalness: 0.22,
+            roughness: 0.52,
+            clearcoat: 0.18,
+            clearcoatRoughness: 0.55,
+            envMapIntensity: 1.15,
           });
           mesh.material = paint;
         }
-        if (mesh.name.includes('Gloss_Black') || mesh.name.includes('Exhaust') || mesh.name.includes('Rim')) {
+        if (mesh.name.includes('Gloss_Black') || mesh.name.includes('Exhaust') || mesh.name.includes('Rim') || mesh.name.includes('Bumper')) {
           std.metalness = 0.92;
-          std.roughness = 0.18;
+          std.roughness = 0.16;
           std.envMapIntensity = 2.4;
+          if (mesh.name.includes('Bumper') || mesh.name.includes('Exhaust')) std.color = new THREE.Color(0xd5d8dc);
         }
         if (mesh.name === 'WindshieldGlass') {
           std.transparent = true;
@@ -78,10 +79,10 @@ export async function loadMustang(): Promise<MustangVisual> {
           std.depthWrite = false;
         } else if (mesh.name.includes('Glass')) {
           std.transparent = true;
-          std.opacity = 0.62;
-          std.color = new THREE.Color(0x1a2422);
-          std.roughness = 0.12;
-          std.metalness = 0.08;
+          std.opacity = 0.84;
+          std.color = new THREE.Color(0x0b1210);
+          std.roughness = 0.08;
+          std.metalness = 0.18;
           std.depthWrite = false;
         }
       }
@@ -109,9 +110,18 @@ export async function loadMustang(): Promise<MustangVisual> {
   visual.add(cabinLight);
   const tailL = makeTailLight();
   const tailR = makeTailLight();
-  tailL.position.set(-0.62, 0.72, 2.18);
-  tailR.position.set(0.62, 0.72, 2.18);
-  visual.add(tailL, tailR);
+  tailL.position.set(-0.58, 0.74, 2.22);
+  tailR.position.set(0.58, 0.74, 2.22);
+  const tailGlow = new THREE.PointLight(0xff2a18, 0.15, 4.5, 1.6);
+  tailGlow.position.set(0, 0.7, 2.35);
+  tailGlow.name = 'tailGlowLight';
+  const lampL = makeHeadLamp();
+  const lampR = makeHeadLamp();
+  lampL.position.set(-0.62, 0.66, -2.18);
+  lampR.position.set(0.62, 0.66, -2.18);
+  lampL.rotation.y = Math.PI;
+  lampR.rotation.y = Math.PI;
+  visual.add(tailL, tailR, tailGlow, lampL, lampR, makeCenterStripe(), makeChromeRear());
   root.add(visual);
   root.add(makeContactShadow());
 
@@ -201,6 +211,7 @@ export async function loadMustang(): Promise<MustangVisual> {
     needles: { speed: needles.speed, tach: needles.tach },
     cbDisplay, wheelSpin, brakeMats, lightMats, exhaust, debris,
     rainAmount: 0, crackAmount: 0, wiperPhase: 0,
+    lightState: { headlights: false, braking: false, tail: 0.35, head: 0.08 },
     setCrack(v: number) { stateVis.crackAmount = v; },
     triggerBackfire() {
       const mat = exhaust.material as THREE.PointsMaterial;
@@ -241,12 +252,29 @@ export async function loadMustang(): Promise<MustangVisual> {
       }
       for (const m of lightMats) {
         m.emissive = new THREE.Color(opts.headlights ? 0xfff1c8 : 0x111111);
-        m.emissiveIntensity = opts.headlights ? 1.6 : 0.2;
+        m.emissiveIntensity = opts.headlights ? 2.4 : 0.12;
       }
-      for (const lamp of [tailL, tailR]) {
+      for (const lamp of [lampL, lampR]) {
         const mat = lamp.material as THREE.MeshStandardMaterial;
-        mat.emissiveIntensity = opts.braking ? 2.4 : 1.15;
+        mat.emissiveIntensity = opts.headlights ? 3.2 : 0.08;
+        mat.color = new THREE.Color(opts.headlights ? 0xfff4d2 : 0x3a3a36);
       }
+      const tailLevel = opts.braking ? 4.6 : opts.headlights ? 2.8 : 0.35;
+      for (const lamp of [tailL, tailR]) {
+        lamp.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          const mat = mesh.material as THREE.MeshStandardMaterial;
+          mat.emissiveIntensity = tailLevel;
+        });
+      }
+      tailGlow.intensity = opts.braking ? 2.8 : opts.headlights ? 1.5 : 0.12;
+      stateVis.lightState = {
+        headlights: opts.headlights,
+        braking: opts.braking,
+        tail: tailLevel,
+        head: opts.headlights ? 3.2 : 0.08,
+      };
 
       const raining = opts.raining;
       stateVis.rainAmount += ((raining ? 1 : 0) - stateVis.rainAmount) * Math.min(1, dt * 0.6);
@@ -281,19 +309,68 @@ export async function loadMustang(): Promise<MustangVisual> {
   return stateVis;
 }
 
-function makeTailLight(): THREE.Mesh {
+function makeTailLight(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'tailGlow';
+  for (let i = 0; i < 3; i++) {
+    const bar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.045, 0.16, 0.035),
+      new THREE.MeshStandardMaterial({
+        color: 0x7a1210,
+        emissive: 0xff2418,
+        emissiveIntensity: 0.35,
+        roughness: 0.28,
+        metalness: 0.15,
+      }),
+    );
+    bar.position.x = (i - 1) * 0.058;
+    group.add(bar);
+  }
+  return group;
+}
+
+function makeHeadLamp(): THREE.Mesh {
   const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.08, 0.04),
+    new THREE.CircleGeometry(0.11, 18),
     new THREE.MeshStandardMaterial({
-      color: 0x6a1010,
-      emissive: 0xff2a18,
-      emissiveIntensity: 1.15,
-      roughness: 0.28,
-      metalness: 0.2,
+      color: 0x3a3a36,
+      emissive: 0xfff1c4,
+      emissiveIntensity: 0.08,
+      roughness: 0.22,
+      metalness: 0.35,
     }),
   );
-  mesh.name = 'tailGlow';
+  mesh.name = 'headLamp';
   return mesh;
+}
+
+function makeCenterStripe(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'deckStripe';
+  const mat = new THREE.MeshStandardMaterial({ color: 0x121412, roughness: 0.72, metalness: 0.08 });
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.016, 1.25), mat);
+  hood.position.set(0, 0.98, -1.2);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.016, 0.95), mat);
+  roof.position.set(0, 1.32, 0.12);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.016, 0.85), mat);
+  deck.position.set(0, 1.06, 1.42);
+  group.add(hood, roof, deck);
+  return group;
+}
+
+function makeChromeRear(): THREE.Group {
+  const group = new THREE.Group();
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xe4e7ea, metalness: 0.95, roughness: 0.14 });
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.08, 0.08), chrome);
+  bumper.position.set(0, 0.46, 2.36);
+  const tipL = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 12), chrome);
+  const tipR = tipL.clone();
+  tipL.rotation.x = Math.PI / 2;
+  tipR.rotation.x = Math.PI / 2;
+  tipL.position.set(-0.28, 0.3, 2.32);
+  tipR.position.set(0.28, 0.3, 2.32);
+  group.add(bumper, tipL, tipR);
+  return group;
 }
 
 function makeContactShadow(): THREE.Mesh {

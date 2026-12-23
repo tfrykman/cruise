@@ -41,6 +41,7 @@ export class InputController {
   private pointers = new Map<number, { x: number; y: number; role: string }>();
   private holds = new Map<number, HoldRole>();
   private steerPointer: number | null = null;
+  private steerOriginX = 0;
   gearRequest: number | null = null;
   clutchHeld = false;
   tiltGamma = 0;
@@ -218,14 +219,15 @@ export class InputController {
   private bindSteer(wheel: HTMLElement): void {
     const set = (e: PointerEvent) => {
       const r = wheel.getBoundingClientRect();
-      const x = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
-      // Pad x grows to the right. Negative steer matches ArrowLeft, so a left drag steers left.
-      this.touchSteer = Math.max(-1, Math.min(1, x));
+      // Relative drag: moving left from the touch origin steers left, matching ArrowLeft.
+      const dx = (e.clientX - this.steerOriginX) / Math.max(28, r.width * 0.42);
+      this.touchSteer = Math.max(-1, Math.min(1, dx));
     };
     wheel.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
       this.steerPointer = e.pointerId;
+      this.steerOriginX = e.clientX;
       try { wheel.setPointerCapture(e.pointerId); } catch { /* unsupported */ }
       set(e);
     });
@@ -268,7 +270,8 @@ export class InputController {
   }
 
   private guard(root: HTMLElement): void {
-    root.querySelectorAll('button, .touch-ctrl, .icon-btn, .menu-drawer').forEach((el) => this.blockGestures(el as HTMLElement));
+    // Hold controls need gesture blocking. Menu, lights, and radio must keep their taps on iOS.
+    root.querySelectorAll('#btn-gas, #btn-brake, #btn-horn, #btn-cb, #wheelpad').forEach((el) => this.blockGestures(el as HTMLElement));
   }
 
   private blockGestures(el: HTMLElement): void {

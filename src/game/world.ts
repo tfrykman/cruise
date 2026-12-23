@@ -14,6 +14,7 @@ export interface WorldHandle {
   repairBay: THREE.Object3D;
   update: (time: number, carPos: THREE.Vector3, weather: WeatherVisual) => void;
   setHeadlightCones: (on: boolean, intensity: number) => void;
+  placeHeadlightBeams: (origin: THREE.Vector3, forward: THREE.Vector3, on: boolean) => void;
   headlightL: THREE.SpotLight;
   headlightR: THREE.SpotLight;
 }
@@ -30,9 +31,9 @@ export async function buildWorld(scene: THREE.Scene, map: PeninsulaMap, mobile: 
   group.name = 'peninsulaWorld';
   scene.add(group);
 
-  const hemi = new THREE.HemisphereLight(0xb9dcff, 0x6d8a4e, 0.95);
-  const ambient = new THREE.AmbientLight(0xffffff, 0.38);
-  const sun = new THREE.DirectionalLight(0xfff1d2, 1.55);
+  const hemi = new THREE.HemisphereLight(0xffd7b0, 0x8a8460, 0.82);
+  const ambient = new THREE.AmbientLight(0xffe6cc, 0.46);
+  const sun = new THREE.DirectionalLight(0xffc48a, 1.35);
   sun.castShadow = true;
   sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
   sun.shadow.camera.near = 2;
@@ -42,12 +43,14 @@ export async function buildWorld(scene: THREE.Scene, map: PeninsulaMap, mobile: 
   sun.shadow.camera.top = 50;
   sun.shadow.camera.bottom = -50;
   sun.shadow.bias = -0.00025;
+  sun.shadow.radius = 3;
+  if ('intensity' in sun.shadow) (sun.shadow as THREE.DirectionalLightShadow & { intensity: number }).intensity = 0.48;
   scene.add(hemi, ambient, sun, sun.target);
 
   const sky = makeSky();
   scene.add(sky);
 
-  const groundMat = createSurfaceMaterial('meadow', { tint: 0x6eaa58, size: mobile ? 128 : 256, repeat: [18, 18] });
+  const groundMat = createSurfaceMaterial('meadow', { tint: 0x8d9470, size: mobile ? 128 : 256, repeat: [18, 18] });
   groundMat.vertexColors = true;
   const terrain = buildTerrainChunks(map, groundMat, mobile);
   group.add(terrain);
@@ -116,8 +119,8 @@ export async function buildWorld(scene: THREE.Scene, map: PeninsulaMap, mobile: 
     mask: (x, z) => !map.isWater(x, z) && map.surfaceAt(x, z, false, false).dist > 3.3,
     bladeHeight: 0.48,
     heightVariation: 0.48,
-    baseColor: 0x3d7d38,
-    tipColor: 0x8dcc62,
+    baseColor: 0x6f7d52,
+    tipColor: 0xa3ad72,
     windStrength: 0.7,
   });
   group.add(grass.mesh);
@@ -125,9 +128,27 @@ export async function buildWorld(scene: THREE.Scene, map: PeninsulaMap, mobile: 
   const repairBay = buildRepairBay(map);
   group.add(repairBay);
 
-  const headlightL = new THREE.SpotLight(0xfff2cc, 0, 55, 0.48, 0.45, 1.1);
-  const headlightR = new THREE.SpotLight(0xfff2cc, 0, 55, 0.48, 0.45, 1.1);
+  const headlightL = new THREE.SpotLight(0xffe2b0, 0, 55, 0.48, 0.45, 1.1);
+  const headlightR = new THREE.SpotLight(0xffe2b0, 0, 55, 0.48, 0.45, 1.1);
   scene.add(headlightL, headlightR, headlightL.target, headlightR.target);
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xffd7a0,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const beamL = new THREE.Mesh(new THREE.ConeGeometry(1.7, 9, 18, 1, true), beamMat);
+  const beamR = new THREE.Mesh(new THREE.ConeGeometry(1.7, 9, 18, 1, true), beamMat.clone());
+  beamL.name = 'headBeamL';
+  beamR.name = 'headBeamR';
+  const pool = new THREE.Mesh(
+    new THREE.CircleGeometry(3.4, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffe0b0, transparent: true, opacity: 0, depthWrite: false }),
+  );
+  pool.rotation.x = -Math.PI / 2;
+  pool.name = 'headPool';
+  scene.add(beamL, beamR, pool);
 
   const rain = makePrecip(mobile ? 700 : 1600, 0xa8c4d8, 0.08);
   const snow = makePrecip(mobile ? 500 : 1100, 0xf4f7fb, 0.16);
@@ -141,6 +162,25 @@ export async function buildWorld(scene: THREE.Scene, map: PeninsulaMap, mobile: 
     setHeadlightCones(on, intensity) {
       headlightL.intensity = on ? intensity : 0;
       headlightR.intensity = on ? intensity : 0;
+      (beamL.material as THREE.MeshBasicMaterial).opacity = on ? 0.16 : 0;
+      (beamR.material as THREE.MeshBasicMaterial).opacity = on ? 0.16 : 0;
+      (pool.material as THREE.MeshBasicMaterial).opacity = on ? 0.28 : 0;
+      beamL.visible = on;
+      beamR.visible = on;
+      pool.visible = on;
+    },
+    placeHeadlightBeams(origin, forward, on) {
+      if (!on) return;
+      const place = (beam: THREE.Mesh, side: number) => {
+        const right = new THREE.Vector3(forward.z, 0, -forward.x);
+        beam.position.copy(origin).addScaledVector(forward, 4.6).addScaledVector(right, side * 0.55);
+        beam.position.y = origin.y + 0.15;
+        beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), forward.clone().negate());
+      };
+      place(beamL, -1);
+      place(beamR, 1);
+      pool.position.copy(origin).addScaledVector(forward, 6.2);
+      pool.position.y = origin.y - 0.42;
     },
     update(time, carPos, weather) {
       water.update(time);
@@ -187,7 +227,7 @@ function buildTerrainChunks(map: PeninsulaMap, material: THREE.MeshStandardMater
           map.heightAt(x, z + 6) - map.heightAt(x, z - 6),
         ) / 12;
         const grassVar = ((Math.sin(x * 0.17) + Math.cos(z * 0.13)) * 0.5 + 0.5) * 0.06;
-        c.setRGB(0.38 + h * 0.1 + grassVar, 0.58 + shore * 0.08 + grassVar, 0.28 + shore * 0.04);
+        c.setRGB(0.50 + h * 0.05 + grassVar, 0.54 + shore * 0.04 + grassVar, 0.36 + shore * 0.03);
         if (y < map.waterLevel + 0.8) c.setRGB(0.76, 0.7, 0.48);
         if (slope > 0.42 && y < map.waterLevel + 22) c.setRGB(0.62, 0.58, 0.5);
         colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
@@ -204,7 +244,7 @@ function buildTerrainChunks(map: PeninsulaMap, material: THREE.MeshStandardMater
 }
 
 function buildShoulders(map: PeninsulaMap): THREE.Mesh {
-  const material = new THREE.MeshStandardMaterial({ color: 0x6f8f4e, roughness: 0.95, metalness: 0 });
+  const material = new THREE.MeshStandardMaterial({ color: 0x8a8a62, roughness: 0.95, metalness: 0 });
   const positions: number[] = [];
   const indices: number[] = [];
   let v = 0;
@@ -359,8 +399,8 @@ function makeSky(): THREE.Mesh {
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      uHorizon: { value: new THREE.Color(0xd7eef8) },
-      uZenith: { value: new THREE.Color(0x5aa0d8) },
+      uHorizon: { value: new THREE.Color(0xf0c49a) },
+      uZenith: { value: new THREE.Color(0x8eafc8) },
       uSunDir: { value: new THREE.Vector3(0.3, 0.8, 0.2) },
     },
     vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
@@ -402,8 +442,8 @@ function updateSky(
   hemi.intensity = 0.42 + day * 0.62;
   ambient.intensity = 0.18 + night * 0.08 + over * 0.08;
   const mat = sky.material as THREE.ShaderMaterial;
-  const horizon = new THREE.Color().setHSL(0.58 - dusk * 0.45, 0.45, 0.55 + day * 0.25 - night * 0.4 - over * 0.12);
-  const zenith = new THREE.Color().setHSL(0.6, 0.5, 0.28 + day * 0.32 - night * 0.2 - over * 0.1);
+  const horizon = new THREE.Color().setHSL(0.06, 0.62, 0.68 - night * 0.3 - over * 0.08);
+  const zenith = new THREE.Color().setHSL(0.08, 0.32, 0.52 - night * 0.22 - over * 0.08);
   mat.uniforms.uHorizon.value.copy(horizon);
   mat.uniforms.uZenith.value.copy(zenith);
   mat.uniforms.uSunDir.value.copy(sunDir);

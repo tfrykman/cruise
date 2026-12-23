@@ -139,10 +139,37 @@ export class Hud {
     const bar = root.querySelector('#rpmbar')!;
     for (let i = 0; i < 10; i++) bar.appendChild(document.createElement('i'));
 
-    root.querySelector('#btn-lights')!.addEventListener('click', () => this.onLights?.());
+    root.querySelector('#btn-lights')!.addEventListener('click', (e) => toggleLightsFromTap(e));
     root.querySelector('#btn-fresh')!.addEventListener('click', () => this.onFresh?.());
     root.querySelector('#btn-resume')!.addEventListener('click', () => this.hidePause());
-    root.querySelector('#btn-menu')!.addEventListener('click', () => this.toggleMenu());
+    const menuBtn = root.querySelector('#btn-menu') as HTMLElement;
+    let menuTapLock = 0;
+    const toggleMenuFromTap = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const now = performance.now();
+      if (now - menuTapLock < 350) return;
+      menuTapLock = now;
+      this.toggleMenu();
+    };
+    menuBtn.addEventListener('pointerup', toggleMenuFromTap);
+    menuBtn.addEventListener('click', toggleMenuFromTap);
+    let lightsTapLock = 0;
+    const toggleLightsFromTap = (e: Event) => {
+      const now = performance.now();
+      if (now - lightsTapLock < 350) return;
+      lightsTapLock = now;
+      this.onLights?.();
+    };
+    root.querySelector('#btn-lights')!.addEventListener('pointerup', toggleLightsFromTap);
+    // Existing click listener remains for keyboard/mouse; the lock prevents a double toggle.
+    document.addEventListener('pointerdown', (e) => {
+      const drawer = this.root.querySelector('#menu-drawer') as HTMLElement | null;
+      if (!drawer || drawer.hidden) return;
+      const target = e.target as Node | null;
+      if (target && (drawer.contains(target) || menuBtn.contains(target))) return;
+      this.closeMenu();
+    });
     root.querySelector('#menu-repair')!.addEventListener('click', () => { this.onFresh?.(); this.closeMenu(); });
     root.querySelector('#menu-crack')!.addEventListener('click', () => this.onCrack?.());
     root.querySelector('#menu-cam')!.addEventListener('click', (e) => {
